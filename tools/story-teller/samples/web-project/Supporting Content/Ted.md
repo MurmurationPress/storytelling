@@ -1,3 +1,6 @@
+---
+publishable: true
+---
 # Edward
 
 Edward is a fictional harbour keeper. The link uses the filename **Ted.md**, while the story displays **Edward**.

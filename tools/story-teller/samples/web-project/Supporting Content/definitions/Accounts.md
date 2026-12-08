@@ -1,3 +1,6 @@
+---
+publishable: true
+---
 # The accounts
 
 Two short, fictional descriptions share the same displayed name:

@@ -10,7 +10,9 @@ const { resolveSettings } = require('./pacing-settings.cjs');
 const { parseScene } = require('./parser.cjs');
 const { inspectStructure } = require('./structure.cjs');
 const { inside, inspectImage } = require('./media.cjs');
-const { indexSupporting, loadSupporting, describeLinks } = require('./supporting-content.cjs');
+const { indexSupporting, loadSupporting, describeLinks, noteFile, resolveTarget } = require('./supporting-content.cjs');
+const { publicationDecision } = require('./publication-eligibility.cjs');
+const { literalLine, isLiteralAt } = require('./source-literals.cjs');
 const digest = value => crypto.createHash('sha256').update(value).digest('hex');
 async function localFile(root, relative) {
   if (typeof relative !== 'string' || path.isAbsolute(relative) || relative.includes('\\') || relative.split('/').includes('..')) throw Error('Invalid publication file path');
@@ -22,6 +24,21 @@ function publicationBody(source) {
   const structure = inspectStructure(source);
   if (structure.frontmatter && !structure.frontmatter.closed) throw Error('Close scene frontmatter before export');
   return source.slice(structure.lines[structure.start]?.start ?? source.length);
+}
+function stripUnavailableLinks(source, links) {
+  const structure = inspectStructure(source);
+  return structure.lines.map((line, index) => {
+    const chat = structure.spans.find(span => span.type === 'fence' && span.level === 0 && span.info === 'chat' && index > span.start && index < span.end);
+    if (chat ? /^@/.test(line.text.trimStart()) : literalLine(structure, index)) return line.text + line.eol;
+    return line.text.replace(/(!?)\[\[([^\]\n]+)\]\]/g, (full, embed, value, offset) => {
+      if (isLiteralAt(line.text, offset)) return full;
+      const separator = value.indexOf('|');
+      const target = (separator < 0 ? value : value.slice(0, separator)).trim();
+      if (!embed && Object.hasOwn(links, target)) return full;
+      const label = separator < 0 ? value : value.slice(separator + 1);
+      return chat ? label : label.replace(/[\\`*_{}\[\]<>#!|~&]/g, '\\$&');
+    }) + line.eol;
+  }).join('');
 }
 function analyticsConfig(value, scenes) {
   if (value == null) return undefined;
@@ -51,6 +68,23 @@ async function prepareWeb(projectRoot, options = {}) {
   };
   const read = async file=>{const bytes=await fs.readFile(file);recordSnapshot(file,bytes);return bytes.toString('utf8');};
   const index = await indexSupporting(root, manifest);
+  const canonicalSupporting = index.canonical || index.root;
+  const decisions = new Map(), invalid = new Set(), resolvedFiles = new Map();
+  const resolve = async target => {
+    const id = resolveTarget(index, target);
+    if (!decisions.has(id)) decisions.set(id, (async () => {
+      const note = await noteFile(index, target);
+      resolvedFiles.set(path.join(index.root, note.id), note.file);
+      const structure = inspectStructure(await read(note.file));
+      return {...note, structure, decision:publicationDecision(structure, manifest.publicationId)};
+    })());
+    const note = await decisions.get(id);
+    if (note.decision.status !== 'eligible') {
+      if (note.decision.status === 'invalid') invalid.add(`${id}: ${note.decision.reason}`);
+      throw Object.assign(Error(note.decision.reason), {code:'ESTORYPRIVATE'});
+    }
+    return note;
+  };
   const adapter = { Uri:{file:fsPath=>({fsPath,scheme:'file'})}, FileType:{File:1}, workspace:{getWorkspaceFolder:()=>({uri:{fsPath:root}}),fs:{stat:async uri=>({type:(await fs.stat(uri.fsPath)).isFile()?1:0}),readFile:uri=>fs.readFile(uri.fsPath)}} };
   async function mediaFor(file, images, imageLines = {}) {
     const result=Object.create(null);
@@ -72,30 +106,38 @@ async function prepareWeb(projectRoot, options = {}) {
   for(const item of documents) {
     const isMatter = ['front','back'].includes(item.kind);
     if(!isMatter && !item.file.startsWith('scenes/'))throw Error('Scene files must be inside scenes/');
-    const file=await localFile(root,item.file), original=await read(file), pacing=resolveSettings(original,manifest);
+    const file=await localFile(root,item.file);
+    resolvedFiles.set(path.join(root,item.file),file);
+    if (inside(canonicalSupporting,file)) throw Error('Supporting Content cannot supply manuscript or matter files');
+    const original=await read(file), pacing=resolveSettings(original,manifest);
     if(!isMatter && pacing.warning)throw Error(pacing.warning);
     const source=publicationBody(original);
     if (isMatter && !source.replace(/<!--[\s\S]*?-->/g, '').trim()) continue;
     const parsed=isMatter ? matterScene(original) : parseScene(original,{prosePacing:pacing.enabled});
-    const links=await describeLinks(index,parsed.wikiReferences);
+    const reviewed=await describeLinks(index,parsed.wikiReferences,resolve,true);
+    const links=Object.fromEntries(Object.entries(reviewed.links).filter(([,entry])=>entry.id));
     const media=await mediaFor(file,parsed.images,parsed.imageLines);
-    const data={source,matter:isMatter,sceneTitleInBody:!isMatter && item.kind!=='part-content' && hasSceneHeading(original, String(item.title)),media,supporting:{links:links.links,diagnostics:links.diagnostics},prosePacing:pacing.enabled,pacingSource:pacing.source};
-    warnings.push(...parsed.diagnostics,...links.diagnostics);
+    const data={source:stripUnavailableLinks(source,links),matter:isMatter,sceneTitleInBody:!isMatter && item.kind!=='part-content' && hasSceneHeading(original, String(item.title)),media,supporting:{links,diagnostics:[]},prosePacing:pacing.enabled,pacingSource:pacing.source};
+    warnings.push(...parsed.diagnostics,...reviewed.diagnostics);
     scenes.push({id:item.id,kind:isMatter?item.kind:'scene',partId:item.partId,label:String(item.label || ''),title:String(item.title),file:`content/${digest(item.id)}.json`,data});
   }
   const notes=Object.create(null), targets=Object.create(null);
-  for(const id of index.files) {
-    const note=await loadSupporting(index,`./${id}`,{readText:read});
-    const media=await mediaFor(note.file,note.images,note.imageLines);
-    notes[id]={id,title:note.title,html:note.html,links:note.links,diagnostics:note.diagnostics,media};
+  for (const scene of scenes) Object.assign(targets,scene.data.supporting.links);
+  const queue = Object.values(targets).map(entry => entry.id);
+  for (const id of queue) {
+    if (Object.hasOwn(notes,id)) continue;
+    const note = await loadSupporting(index,`./${id}`,{resolve,publication:true});
+    const media = await mediaFor(note.file,note.images,note.imageLines);
+    notes[id] = {id,title:note.title,html:note.html,links:note.links,diagnostics:[],media};
     Object.assign(targets,note.links);
-    warnings.push(...note.diagnostics);
+    queue.push(...Object.values(note.links).map(entry => entry.id));
+    warnings.push(...note.diagnostics.map(message => `${id}: ${message}`));
   }
-  for(const scene of scenes)Object.assign(targets,scene.data.supporting.links);
+  warnings.push(...invalid);
   const book={version:1,id:manifest.publicationId || digest(documents.map(s=>s.id).join('\n')),title:String(manifest.title||'Story Teller'),sequence:orderedRoots(manifest).map(entry=>({kind:entry.kind,id:entry.item.id})),parts:manifest.parts.map(p=>({id:p.id,title:String(p.title),scenes:p.scenes})),scenes:scenes.filter(item=>item.kind==='scene').map(({data,...scene})=>scene),readingOrder:scenes.map(({data,...scene})=>scene),notes,targets};
   const analytics = analyticsConfig(options.analytics ?? manifest.webAnalytics, scenes);
   if (analytics) book.analytics = analytics;
-  return {root,book,scenes,assets,snapshots,warnings:[...new Set(warnings)]};
+  return {root,book,scenes,assets,snapshots,resolvedFiles,warnings:[...new Set(warnings)]};
 }
 async function exportWeb(projectRoot,destination,{beforeWrite=()=>{},analytics}={}) {
   const prepared=await prepareWeb(projectRoot,{analytics});
@@ -125,6 +167,9 @@ async function exportWeb(projectRoot,destination,{beforeWrite=()=>{},analytics}=
       await fs.copyFile(path.join(dir,licence),path.join(temp,'licences',`${module}.txt`));
     }
     await beforeWrite(prepared);
+    for (const [file,canonical] of prepared.resolvedFiles) {
+      if (await fs.realpath(file) !== canonical) throw Error('Publication source changed during export; try again');
+    }
     for(const [file,hash] of prepared.snapshots) {if(!inside(prepared.root,await fs.realpath(file))||digest(await fs.readFile(file))!==hash)throw Error('Publication source changed during export; try again');}
     await fs.mkdir(destination);reserved=true;
     await fs.rename(temp,destination);reserved=false;
@@ -132,7 +177,7 @@ async function exportWeb(projectRoot,destination,{beforeWrite=()=>{},analytics}=
   } catch(error) {if(reserved)await fs.rmdir(destination);throw error;}
   finally {await fs.rm(temp,{recursive:true,force:true});}
 }
-module.exports={analyticsConfig,prepareWeb,exportWeb,publicationBody,localFile};
+module.exports={analyticsConfig,prepareWeb,exportWeb,publicationBody,localFile,stripUnavailableLinks};
 if(require.main===module) {
   const [root,destination]=process.argv.slice(2);
   if(!root||!destination){console.error('Usage: node src/web-export.cjs PROJECT NEW_DESTINATION');process.exitCode=1;}

@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const YAML = require('yaml');
 const { inspectStructure } = require('./structure.cjs');
 const { inside, FORMATS } = require('./media.cjs');
+const { isPublicationId } = require('./publication-eligibility.cjs');
 const { SUPPORTING_FOLDER } = require('./supporting-content.cjs');
 const { metadataMatter, scaffold, matterDocuments, supportingFolder } = require('./book-matter.cjs');
 const { addSceneHeading } = require('./scene-heading.cjs');
@@ -159,26 +160,13 @@ function plan(discovery, key) {
   }
   return { book, sourceFolder: discovery.folder, key, parts: resultParts, scenes, sequence, matter, warnings, errors, assets: [] };
 }
-function isLiteralAt(line, offset) {
-  if (offset > 0 && line[offset - 1] === '\\') return true;
-  let insideCode = false, ticks = 0;
-  for (let i = 0; i < offset; i++) {
-    if (line[i] === '\\') { i++; continue; }
-    if (line[i] !== '`') continue;
-    let j = i; while (line[j] === '`') j++;
-    const count = j - i;
-    if (!insideCode) { insideCode = true; ticks = count; }
-    else if (ticks === count) insideCode = false;
-    i = j - 1;
-  }
-  return insideCode;
-}
 function mediaReferences(source) {
+  const {literalLine, isLiteralAt} = require('./source-literals.cjs');
   const structure = inspectStructure(source), refs = [];
   for (const line of structure.lines) {
     const n = structure.lines.indexOf(line);
     if (structure.frontmatter && n < structure.frontmatter.end) continue;
-    if (require('./source-literals.cjs').literalLine(structure,n)) continue;
+    if (literalLine(structure,n)) continue;
     const re = /!\[\[([^\]\n]+)\]\]|!\[([^\]\n]*)\]\((<[^>]+>|(?:\\.|[^)])+)\)/g;
     for (const m of line.text.matchAll(re)) {
       if (isLiteralAt(line.text, m.index)) continue;
@@ -294,7 +282,9 @@ async function writeProject(planData, destination, options = {}) {
       if (sha(bytes) !== asset.hash) throw Error(`Asset changed after review: ${asset.source}`);
       await fs.writeFile(path.join(temp, 'assets', asset.name), bytes);
     }
-    manifest.publicationId = options.publicationId || sha([...matterDocuments(manifest).filter(m=>m.kind==='front'), ...orderedScenes(manifest), ...matterDocuments(manifest).filter(m=>m.kind==='back')].map(s=>s.id).join('\n'));
+    const publicationId = options.publicationId ?? planData.book.data.publication_id;
+    if (publicationId !== undefined && !isPublicationId(publicationId)) throw Error('publication_id must be a valid publication ID');
+    manifest.publicationId = publicationId ?? sha([...matterDocuments(manifest).filter(m=>m.kind==='front'), ...orderedScenes(manifest), ...matterDocuments(manifest).filter(m=>m.kind==='back')].map(s=>s.id).join('\n'));
     manifest.importState = 'metadata/import-state.json';
     for (const output of outputs) output.outputHash = sha(await fs.readFile(path.join(temp, output.file)));
     for (const kind of ['front','back']) for (const file of [manifest.matter[kind].file,manifest.matter[kind].sourceFile,...(planData.matter?.[kind] || []).map((_,i)=>`metadata/${kind}-matter-${i}.md`)]) {

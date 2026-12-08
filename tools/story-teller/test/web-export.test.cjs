@@ -24,11 +24,11 @@ test('scene traversal, absolute paths and symlink escapes are rejected',async t=
 });
 test('image and supporting symlink escapes abort rather than copying private content',async t=>{
  const {root,dir}=await fixture(t);await fs.copyFile(path.join(root,'assets/harbour-lamp.webp'),path.join(dir,'outside.webp'));await fs.symlink(path.join(dir,'outside.webp'),path.join(root,'assets/escape.webp'));await fs.appendFile(path.join(root,'scenes/Next.md'),'\n![escape](../assets/escape.webp)\n');await assert.rejects(prepareWeb(root),/escapes/);
- await fs.writeFile(path.join(root,'scenes/Next.md'),'Safe prose.');await fs.writeFile(path.join(dir,'private.md'),'PRIVATE');await fs.symlink(path.join(dir,'private.md'),path.join(root,'Supporting Content/private.md'));await assert.rejects(prepareWeb(root),/outside/);
+ await fs.writeFile(path.join(root,'scenes/Next.md'),'[[private|Safe prose]].');await fs.writeFile(path.join(dir,'private.md'),'PRIVATE');await fs.symlink(path.join(dir,'private.md'),path.join(root,'Supporting Content/private.md'));await assert.rejects(prepareWeb(root),/outside/);
 });
 test('ambiguity is diagnostic and unsafe note HTML/URLs remain inert',async t=>{
  const {root}=await fixture(t);await fs.mkdir(path.join(root,'Supporting Content/other'));await fs.copyFile(path.join(root,'Supporting Content/Ted.md'),path.join(root,'Supporting Content/other/Ted.md'));await fs.appendFile(path.join(root,'Supporting Content/JANUS early.md'),'\n<script>alert(1)</script> [go](https://invalid.example)');
- const p=await prepareWeb(root);assert.match(p.book.targets.Ted.error,/Ambiguous/);assert.ok(!p.book.notes['JANUS early.md'].html.includes('<script>'));assert.ok(!p.book.notes['JANUS early.md'].html.includes('href='));
+ const p=await prepareWeb(root);assert.equal(p.book.targets.Ted,undefined);assert.match(p.warnings.join(' '),/Ambiguous/);assert.ok(!p.book.notes['JANUS early.md'].html.includes('<script>'));assert.ok(!p.book.notes['JANUS early.md'].html.includes('href='));
 });
 test('failed/cancelled/stale export leaves no complete project and no source changes',async t=>{
  const {root,dir,destination}=await fixture(t);await assert.rejects(exportWeb(root,destination,{beforeWrite(){throw Error('Cancelled');}}),/Cancelled/);await assert.rejects(fs.stat(destination));
@@ -58,7 +58,7 @@ test('source snapshot rejects a late escaping symlink and destination reservatio
 test('scene override is resolved before stripping private author frontmatter',async t=>{
  const {root}=await fixture(t),file=path.join(root,'scenes/Two accounts.md'),body=await fs.readFile(file,'utf8');
  await fs.writeFile(file,`---\nstory_teller_prose_pacing: off\nprivate_source: ${root}\n---\n${body}`);
- const prepared=await prepareWeb(root),scene=prepared.scenes[0].data;assert.equal(scene.prosePacing,false);assert.equal(scene.pacingSource,'scene');assert.equal(scene.source,body);assert.ok(!JSON.stringify(prepared.book).includes(root));assert.ok(!scene.source.includes('private_source'));
+ const prepared=await prepareWeb(root),scene=prepared.scenes[0].data;assert.equal(scene.prosePacing,false);assert.equal(scene.pacingSource,'scene');assert.equal(scene.source,body.replace('[[Missing definition|missing note]]','missing note'));assert.ok(!JSON.stringify(prepared.book).includes(root));assert.ok(!scene.source.includes('private_source'));
 });
 test('repeated resource reads cannot silently replace an earlier snapshot',async t=>{
  const {root}=await fixture(t),asset=path.join(root,'assets/harbour-portrait.png');
@@ -81,4 +81,44 @@ test('analytics export is optional, validates identities and adds only isolated 
  assert.ok(!(await fs.readFile(path.join(destination,'index.html'),'utf8')).includes('googletagmanager'));
  assert.ok((await fs.readFile(path.join(destination,'analytics.html'),'utf8')).includes('https://www.googletagmanager.com'));
  await assert.rejects(prepareWeb(root,{analytics:{...analytics,stories:[{id:'bad',sceneId:'not-exported'}]}}),/existing story/);
+});
+
+test('publication follows eligible scoped links at every depth and omits private data and assets', async t => {
+ const {root,destination}=await fixture(t);
+ const project=path.join(root,'story-teller.project.json'), manifest=JSON.parse(await fs.readFile(project));
+ manifest.publicationId='EMERGENCE';
+ await fs.writeFile(project,JSON.stringify(manifest));
+ const note=async (name,yaml,body)=>fs.writeFile(path.join(root,'Supporting Content',name+'.md'),`---\n${yaml}\n---\n${body}`);
+ const scene=path.join(root,'scenes/Next.md');
+ await fs.appendFile(scene,'\n[[Public]] [[Private|Philippa Fenwick]] [[Unmarked|unmarked alias]] [[Late|a later topic]] [[Invalid|a topic]] [[Veto|a vetoed topic]]\n\n![[Private|Embedded alias]]\n');
+ await note('Public','publishable: true\npublication_scope: [EMERGENCE]','Public narrative. [[Deep]] [[Private|a private person]]');
+ await note('Deep','publishable: true','[[Deeper]]');
+ await note('Deeper','publishable: true','[[Public]] [[Private|a private person]]');
+ await note('Private','publishable: false\nepub_reference: true','DO_NOT_DISCLOSE_BODY_X283\n\n![Private](../assets/private.png)');
+ await note('Unmarked','world_scope: [EMERGENCE]\nepub_reference: true','DO_NOT_DISCLOSE_UNMARKED_X283');
+ await note('Late','publishable: true\npublication_scope: [FEVER]','DO_NOT_DISCLOSE_SCOPE_X283');
+ await note('Invalid','publishable: "true"','DO_NOT_DISCLOSE_INVALID_X283');
+ await note('Veto','publishable: true\nepub_reference: false','DO_NOT_DISCLOSE_VETO_X283');
+ await note('Unreachable','publishable: true','DO_NOT_DISCLOSE_UNREACHABLE_X283');
+ const image=await fs.readFile(path.join(root,'assets/harbour-portrait.png'));
+ await fs.writeFile(path.join(root,'assets/private.png'),Buffer.concat([image,Buffer.from('DO_NOT_DISCLOSE_ASSET_X283')]));
+ const result=await exportWeb(root,destination);
+ const book=JSON.parse(await fs.readFile(path.join(destination,'publication.json')));
+ assert.ok(book.notes['Public.md'] && book.notes['Deep.md'] && book.notes['Deeper.md']);
+ assert.deepEqual(Object.keys(book.notes['Deeper.md'].links),['Public']);
+ assert.match(book.notes['Public.md'].html,/a private person/);
+ assert.doesNotMatch(book.notes['Public.md'].html,/data-story-target="Private"/);
+ assert.equal(result.warnings.filter(w=>w.includes('Invalid.md')).length,1);
+ const scan=async directory=>{
+   for(const item of await fs.readdir(directory,{withFileTypes:true})){
+     const file=path.join(directory,item.name);
+     if(item.isDirectory())await scan(file);
+     else assert.equal((await fs.readFile(file)).includes('DO_NOT_DISCLOSE_'),false,file);
+   }
+ };
+ await scan(destination);
+ const exported=JSON.parse(await fs.readFile(path.join(destination,book.scenes[1].file)));
+ assert.match(exported.source,/Philippa Fenwick/);
+ assert.match(exported.source,/Embedded alias/);
+ assert.doesNotMatch(exported.source,/\[\[Private/);
 });

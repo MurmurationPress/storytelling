@@ -58,7 +58,7 @@ test('matter is a fully displayed safe Markdown page, never a timed beat',()=>{
 });
 test('export keeps legacy projects unchanged; includes nonempty matter in exact reading order and omits empty pages',async t=>{
   const f=await fixture(t);assert.deepEqual((await prepareWeb(f.root)).book.scenes.map(s=>s.id),['s']);
-  await upgradeProject(f.root);await f.write('Back Matter.md','Ending with [[Definition]].\n');await f.write('Supporting Content/Definition.md','Definition.');
+  await upgradeProject(f.root);await f.write('Back Matter.md','Ending with [[Definition]].\n');await f.write('Supporting Content/Definition.md','---\npublishable: true\n---\nDefinition.');
   let prepared=await prepareWeb(f.root);assert.deepEqual(prepared.book.readingOrder.map(item=>item.kind),['front','scene','back']);assert.deepEqual(prepared.book.scenes.map(s=>s.id),['s']);assert.ok(prepared.book.targets.Definition.id);
   await f.write('Front Matter.md','---\ntitle: empty\n---\n\n');prepared=await prepareWeb(f.root);assert.deepEqual(prepared.book.readingOrder.map(item=>item.kind),['scene','back']);
 });
@@ -98,7 +98,7 @@ test('partless manuscript uses explicit book-parent/order metadata; no filename 
 });
 test('matter assets are relocated relative to root documents, notes retain aliases, original bytes survive',async t=>{
   const f=await fixture(t);await upgradeProject(f.root);await fs.cp(path.join(__dirname,'../samples/assets/harbour-portrait.png'),path.join(f.root,'portrait.png'));
-  await f.write('Front Matter.md','![Portrait](portrait.png)\n\n[[JANUS early|JANUS]].');await f.write('Supporting Content/JANUS early.md','Early account.');
+  await f.write('Front Matter.md','![Portrait](portrait.png)\n\n[[JANUS early|JANUS]].');await f.write('Supporting Content/JANUS early.md','---\npublishable: true\n---\nEarly account.');
   const prepared=await prepareWeb(f.root),front=prepared.scenes.find(item=>item.kind==='front');
   assert.ok(front.data.media['portrait.png'].url.startsWith('assets/'));assert.equal(front.data.supporting.links['JANUS early'].id,'JANUS early.md');assert.equal(prepared.assets.size,1);
 });

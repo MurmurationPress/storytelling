@@ -1,3 +1,6 @@
+---
+publishable: true
+---
 # State note
 
 “Local state” labels information retained within this synthetic exchange. The
