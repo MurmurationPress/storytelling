@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
+const { applySceneMetadata } = require('../src/scene-publication-metadata.cjs');
 const { exportWeb, publicationBody, stripUnavailableLinks } = require('../src/web-export.cjs');
 const { parseScene } = require('../src/parser.cjs');
 const { StoryPlayer } = require('../src/player.cjs');
@@ -68,7 +69,8 @@ async function prepare(repo, ref, destination, mode = 'preview', options = {}) {
     const data = JSON.parse(await fs.readFile(path.join(site, slug, item.file), 'utf8'));
     const authored = manifest.scenes.find(scene => scene.id === item.id) || (item.kind === 'front' ? manifest.matter.front : manifest.matter.back);
     const original = await fs.readFile(path.join(project, authored.file), 'utf8');
-    if (data.source !== stripUnavailableLinks(publicationBody(original), data.supporting.links)) problems.push(`Scene wording changed: ${item.id}`);
+    const profiled = data.matter || authored.kind === 'part-content' ? original : applySceneMetadata(original, manifest.settings?.sceneMetadataProfile);
+    if (data.source !== stripUnavailableLinks(publicationBody(profiled), data.supporting.links)) problems.push(`Scene wording changed: ${item.id}`);
     if (data.prosePacing !== resolveSettings(original, manifest).enabled) problems.push(`Pacing changed: ${item.id}`);
     if (!data.matter) {
       const player = new StoryPlayer(parseScene(data.source, { prosePacing: data.prosePacing }));

@@ -122,3 +122,17 @@ test('publication follows eligible scoped links at every depth and omits private
  assert.match(exported.source,/Embedded alias/);
  assert.doesNotMatch(exported.source,/\[\[Private/);
 });
+
+test('minimal scene metadata projects date and place while preserving machine output',async t=>{
+ const {root}=await fixture(t);
+ const project=path.join(root,'story-teller.project.json'),manifest=JSON.parse(await fs.readFile(project));
+ manifest.settings={...manifest.settings,sceneMetadataProfile:'minimal'};
+ await fs.writeFile(project,JSON.stringify(manifest));
+ const file=path.join(root,'scenes/Next.md');
+ const output='\`\`\`typeout\n@format yaml\n\nsystem_status: STRUCTURED_LOG_SENTINEL\n\`\`\`\n';
+ await fs.writeFile(file,'---\nstory_date: 2026-08-30\ndomain: Network\nsystem_status: HIDDEN_SCENE_STATUS\n---\n# Next\n\n> [!State]\n> **System Status:** HIDDEN_SCENE_STATUS\n\n'+output);
+ const p=await prepareWeb(root);
+ const body=p.scenes[1].data.source;
+ assert.equal(body,'# Next\n\n30 August 2026 — Network\n\n'+output);
+ assert.match(await fs.readFile(file,'utf8'),/HIDDEN_SCENE_STATUS/);
+});

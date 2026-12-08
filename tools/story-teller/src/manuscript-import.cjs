@@ -234,6 +234,11 @@ async function writeProject(planData, destination, options = {}) {
     let manifest = { schema: 'story-teller-project', version: VERSION, title: titleOf(planData.book.data, planData.book.file), orderField: planData.key,
       provenance: { book: planData.book.file, sourceScope: planData.assetRoot, sourceRevision: await gitRevision(planData.book.file) }, bookFile: 'metadata/book.md',
       sequence: planData.sequence, parts: planData.parts.map(p => ({ id: p.id, title: p.title, orderValue: p.orderValue, metadataFile: options.paths?.[p.id] || allocate('metadata', opaque(p.title)?'part':p.title, '.md', p.id), scenes: p.scenes })), scenes: [] };
+    const profile = planData.book.data.scene_metadata_profile;
+    if (profile !== undefined) {
+      if (!['authored','minimal'].includes(profile)) throw Error('scene_metadata_profile must be authored or minimal');
+      manifest.settings = {sceneMetadataProfile:profile};
+    }
     if (!planData.book.synthetic && sha(await fs.readFile(planData.book.file)) !== sha(planData.book.source)) throw Error(`Book note changed after review: ${planData.book.file}`);
     const bookContent = planData.book.synthetic ? '---\n{}\n---\n' : planData.book.source;
     await fs.writeFile(path.join(temp, 'metadata', 'book.md'), bookContent);
