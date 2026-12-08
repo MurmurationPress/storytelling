@@ -25,7 +25,8 @@ function applySceneMetadata(source, profile) {
   const prefix = opening.exec(body)[0];
   let remaining = body.slice(prefix.length);
   const hasState = state.test(remaining);
-  const hasRows = /^\*\*(?:Date|Location|Domain):?\*\*/i.test(remaining);
+  const firstRow = field.exec(remaining);
+  const hasRows = Boolean(firstRow && field.test(remaining.slice(firstRow[0].length)));
   if (profile === undefined && !hasState && !hasRows) return source;
   const metadata = frontmatter(structure);
   if (hasState) remaining = remaining.replace(state, '');
