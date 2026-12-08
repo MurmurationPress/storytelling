@@ -56,10 +56,11 @@ async def run(root):
         assert await page.locator('.ticks.read').count()>0
         await page.wait_for_function('() => document.scrollingElement.scrollTop>0')
         followed=await page.evaluate('document.scrollingElement.scrollTop')
-        await page.mouse.move(250,220);await page.mouse.wheel(0,-300)
-        await page.wait_for_timeout(150)
+        # Wheel over the page margin. A pointer over a supporting link can
+        # open a preview which deliberately keeps its scroll separate.
+        await page.mouse.move(10,170);await page.mouse.wheel(0,-300)
+        await page.wait_for_function('top => document.scrollingElement.scrollTop < top',arg=followed)
         reread=await page.evaluate('document.scrollingElement.scrollTop')
-        assert reread<followed
         await page.wait_for_timeout(200);assert await page.evaluate('document.scrollingElement.scrollTop')<=reread+2
         if await page.locator('#follow-story').is_visible():await page.locator('#follow-story').click()
         evidence['checks']['followed_scroll_top']=followed
@@ -82,7 +83,7 @@ async def run(root):
         await page.locator('#sound-toggle').click()
         await page.locator('#playback-toggle').click();held=await page.locator('.typeout-progress').inner_text();await page.wait_for_timeout(250);assert held==await page.locator('.typeout-progress').inner_text()
         await more_action(page, '#reveal')
-        await page.get_by_text("A missing note needs an author's correction.").wait_for()
+        await page.locator('.typeout-progress').get_by_text("A missing note needs an author's correction.").wait_for()
         assert await page.locator('#beat button[data-story-target="Missing definition"]').count()==0
         await page.locator('#previous').click();assert 'completed' in await page.locator('#status').inner_text()
         await page.locator('#next').click();await more_action(page, '#reveal');await page.locator('#next').click();await page.wait_for_selector('.typeout-yaml')
