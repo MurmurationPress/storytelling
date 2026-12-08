@@ -35,6 +35,6 @@ function publicationDecision(structure, publicationId) {
       if (!scope.includes(publicationId)) return {status:'out-of-scope', reason:'Current publication is outside publication_scope'};
     }
   }
-  return metadata.publishable === true ? {status:'eligible'} : {status:'private', reason:'Private at source'};
+  return metadata.publishable === true ? {status:'eligible', metadata} : {status:'private', reason:'Private at source'};
 }
 module.exports = {isPublicationId, publicationDecision, frontmatter};

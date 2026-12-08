@@ -11,8 +11,9 @@ const { resolveSettings } = require('./pacing-settings.cjs');
 const { parseScene } = require('./parser.cjs');
 const { inspectStructure } = require('./structure.cjs');
 const { inside, inspectImage } = require('./media.cjs');
-const { indexSupporting, loadSupporting, describeLinks, noteFile, resolveTarget } = require('./supporting-content.cjs');
+const { indexSupporting, loadSupporting, describeLinks, noteFile, resolveTarget, supportingBody } = require('./supporting-content.cjs');
 const { publicationDecision } = require('./publication-eligibility.cjs');
+const { omitPublicationQueries, publicationExcerpt } = require('./publication-excerpt.cjs');
 const { literalLine, isLiteralAt } = require('./source-literals.cjs');
 const digest = value => crypto.createHash('sha256').update(value).digest('hex');
 async function localFile(root, relative) {
@@ -77,7 +78,16 @@ async function prepareWeb(projectRoot, options = {}) {
       const note = await noteFile(index, target);
       resolvedFiles.set(path.join(index.root, note.id), note.file);
       const structure = inspectStructure(await read(note.file));
-      return {...note, structure, decision:publicationDecision(structure, manifest.publicationId)};
+      const decision = publicationDecision(structure, manifest.publicationId);
+      let excerpt;
+      if (decision.status === 'eligible' && Object.hasOwn(decision.metadata,'epub_reference_section')) {
+        try {
+          excerpt = publicationExcerpt(supportingBody(structure), decision.metadata.epub_reference_section);
+        } catch (error) {
+          return {...note, decision:{status:'invalid', reason:error.message}};
+        }
+      }
+      return {...note, structure, decision, excerpt};
     })());
     const note = await decisions.get(id);
     if (note.decision.status !== 'eligible') {
@@ -113,9 +123,13 @@ async function prepareWeb(projectRoot, options = {}) {
     const original=await read(file), pacing=resolveSettings(original,manifest);
     if(!isMatter && pacing.warning)throw Error(pacing.warning);
     const profiled = isMatter || item.kind === 'part-content' ? original : applySceneMetadata(original, manifest.settings?.sceneMetadataProfile);
-    const source=publicationBody(profiled);
+    const body=publicationBody(profiled);
+    const queries=omitPublicationQueries(body);
+    const source=queries.markdown;
+    if (queries.omitted) warnings.push(`${item.file}: Authoring query omitted. Write reader-facing prose or link to an approved supporting note.`);
     if (isMatter && !source.replace(/<!--[\s\S]*?-->/g, '').trim()) continue;
-    const parsed=isMatter ? matterScene(original) : parseScene(profiled,{prosePacing:pacing.enabled});
+    const readerSource=profiled.slice(0,profiled.length-body.length)+source;
+    const parsed=isMatter ? matterScene(readerSource) : parseScene(readerSource,{prosePacing:pacing.enabled});
     const reviewed=await describeLinks(index,parsed.wikiReferences,resolve,true);
     const links=Object.fromEntries(Object.entries(reviewed.links).filter(([,entry])=>entry.id));
     const media=await mediaFor(file,parsed.images,parsed.imageLines);

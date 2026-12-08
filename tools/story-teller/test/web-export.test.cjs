@@ -142,3 +142,55 @@ test('minimal scene metadata projects date and place while preserving machine ou
  await fs.writeFile(project,JSON.stringify(manifest));
  assert.match((await prepareWeb(root)).scenes[1].data.source,/HIDDEN_SCENE_STATUS/);
 });
+
+test('source excerpts bound the entire web snapshot and refresh revoked permissions', async t => {
+ const data=require('./publication-excerpt.json');
+ const {root,dir,destination}=await fixture(t);
+ const manifestFile=path.join(root,'story-teller.project.json'), manifest=JSON.parse(await fs.readFile(manifestFile));
+ manifest.publicationId='EMERGENCE';
+ await fs.writeFile(manifestFile,JSON.stringify(manifest));
+ const notes=path.join(root,'Supporting Content');
+ for (const [name, source] of Object.entries(data.notes)) await fs.writeFile(path.join(notes,name+'.md'),source);
+ const source=path.join(root,'scenes/Two accounts.md');
+ await fs.writeFile(source,`${data.narrative}\n\n\`\`\`dataview\n${data.dataview}\n\`\`\`\n\n![[Catalog.base|Catalog source]]\n`);
+ await fs.writeFile(path.join(root,'scenes/Next.md'),data.later);
+ await fs.writeFile(path.join(root,'scenes/Catalog.base'),data.base+'# EXCERPT_PRIVATE_BASE_SOURCE');
+ const image=await fs.readFile(path.join(root,'assets/harbour-portrait.png'));
+ await fs.writeFile(path.join(notes,'approved.png'),image);
+ await fs.writeFile(path.join(notes,'outside.png'),Buffer.concat([image,Buffer.from('EXCERPT_PRIVATE_ASSET')]));
+ const preview=await prepareWeb(root);
+ assert.deepEqual(Object.keys(preview.book.notes).sort(),['Block.md','Nested.md','Restricted.md','Revocable.md']);
+ assert.match(preview.book.notes['Restricted.md'].html,/Approved interpretation/);
+ assert.match(preview.book.notes['Restricted.md'].html,/local archive/);
+ assert.match(preview.book.notes['Nested.md'].html,/later account/);
+ assert.doesNotMatch(preview.book.notes['Nested.md'].html,/data-story-target="Restricted#Late"/);
+ assert.match(preview.scenes[0].data.source, /\[Back to the opening\]\(#opening\)/);
+ for (const name of ['Missing','Malformed','Ambiguous']) assert.ok(preview.warnings.some(w=>w.includes(name+'.md')&&w.includes('epub_reference_section')));
+ assert.ok(preview.warnings.some(w=>w.includes('Authoring query omitted')));
+ const unrestricted=await require('../src/supporting-content.cjs').loadSupporting(
+   await require('../src/supporting-content.cjs').indexSupporting(root,manifest),'Restricted');
+ assert.match(unrestricted.html,/EXCERPT_PRIVATE_ARCHIVE/);
+ assert.ok(unrestricted.images.includes('outside.png'));
+ async function audit(directory) {
+   for (const entry of await fs.readdir(directory,{withFileTypes:true})) {
+     const file=path.join(directory,entry.name);
+     if (entry.isDirectory()) await audit(file);
+     else {
+       assert.doesNotMatch(entry.name,/outside|Catalog\.base/);
+       assert.equal((await fs.readFile(file)).includes('EXCERPT_PRIVATE_'),false,file);
+     }
+   }
+ }
+ await exportWeb(root,destination);
+ await audit(destination);
+ assert.equal((await fs.readdir(path.join(destination,'assets'))).length,1);
+ await fs.writeFile(path.join(notes,'Revocable.md'),data.notes.Revocable
+   .replace('publishable: true','publishable: false')
+   .replace('Approved before revocation.','EXCERPT_PRIVATE_REVOKED_AFTER_PREVIEW'));
+ const refreshed=path.join(dir,'refreshed');
+ await exportWeb(root,refreshed);
+ await audit(refreshed);
+ const book=JSON.parse(await fs.readFile(path.join(refreshed,'publication.json')));
+ assert.ok(!book.notes['Revocable.md']);
+ assert.ok(!book.targets.Revocable);
+});

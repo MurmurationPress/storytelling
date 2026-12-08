@@ -5,6 +5,7 @@ const path = require('node:path');
 const { inside } = require('./media.cjs');
 const { renderMarkdown } = require('./markdown.cjs');
 const { inspectStructure } = require('./structure.cjs');
+const { omitPublicationQueries } = require('./publication-excerpt.cjs');
 const { supportingFolder } = require('./book-matter.cjs');
 const SUPPORTING_FOLDER = 'Supporting Content';
 function targetPath(target) {
@@ -78,15 +79,19 @@ async function loadSupporting(index, target, {
   resolve = requested => noteFile(index, requested),
   publication = false
 } = {}) {
-  const { id, file, structure = inspectStructure(await readText(file)) } = await resolve(target);
-  const body = supportingBody(structure), first = structure.start;
+  const { id, file, structure = inspectStructure(await readText(file)), excerpt } = await resolve(target);
+  const first = structure.start + (excerpt?.lineOffset || 0);
+  const original = excerpt?.markdown ?? supportingBody(structure);
+  const queries = publication ? omitPublicationQueries(original) : {markdown:original};
+  const body = queries.markdown;
   const rendered = renderMarkdown(body, { firstLine: first + 1 });
   const refs = rendered.references.map(ref => ({ ...ref, line: ref.line + first }));
   const {links, diagnostics} = await describeLinks(index, refs, resolve, publication);
+  if (queries.omitted) diagnostics.push('Authoring query omitted. Write reader-facing prose or link to an approved supporting note.');
   const publicLinks = Object.fromEntries(Object.entries(links).filter(([,entry]) => entry.id));
   return { id, file, title: path.posix.basename(id).replace(/\.md$/i, ''),
     html: publication ? renderMarkdown(body, {firstLine:first + 1, publicLinks}).html : rendered.html,
     images: rendered.images, imageLines: Object.fromEntries(Object.entries(rendered.imageLines).map(([src,line])=>[src,line+first])),
     links: publication ? publicLinks : links, diagnostics };
 }
-module.exports = { SUPPORTING_FOLDER, targetPath, indexSupporting, resolveTarget, noteFile, describeLinks, loadSupporting };
+module.exports = { SUPPORTING_FOLDER, targetPath, indexSupporting, resolveTarget, noteFile, describeLinks, loadSupporting, supportingBody };
