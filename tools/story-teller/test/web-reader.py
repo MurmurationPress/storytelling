@@ -81,9 +81,10 @@ async def run(root):
         assert await page.locator('#sound-toggle').get_attribute('aria-pressed')=='true'
         await page.locator('#sound-toggle').click()
         await page.locator('#playback-toggle').click();held=await page.locator('.typeout-progress').inner_text();await page.wait_for_timeout(250);assert held==await page.locator('.typeout-progress').inner_text()
-        await more_action(page, '#reveal');await page.wait_for_selector('#beat button[data-story-target="Missing definition"]')
-        await page.locator('#beat button[data-story-target="Missing definition"]').click();assert 'Missing note' in await page.locator('dialog article').inner_text()
-        await page.keyboard.press('Escape');await page.locator('#previous').click();assert 'completed' in await page.locator('#status').inner_text()
+        await more_action(page, '#reveal')
+        await page.get_by_text("A missing note needs an author's correction.").wait_for()
+        assert await page.locator('#beat button[data-story-target="Missing definition"]').count()==0
+        await page.locator('#previous').click();assert 'completed' in await page.locator('#status').inner_text()
         await page.locator('#next').click();await more_action(page, '#reveal');await page.locator('#next').click();await page.wait_for_selector('.typeout-yaml')
         await more_action(page, '#reveal');assert '[[JANUS later|JANUS]]' in await page.locator('.typeout-progress').inner_text()
         await page.wait_for_function("() => document.querySelector('#status').textContent.includes('completed')")
