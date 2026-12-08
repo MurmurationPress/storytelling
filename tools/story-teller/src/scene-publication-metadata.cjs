@@ -15,18 +15,21 @@ function formatDate(raw) {
   return `${dayMonth} ${raw.slice(0,4)}`;
 }
 
-function applySceneMetadata(source, profile = 'authored') {
+function applySceneMetadata(source, profile) {
   if (profile === 'authored') return source;
-  if (profile !== 'minimal') throw Error('sceneMetadataProfile must be authored or minimal');
+  if (profile !== undefined && profile !== 'minimal') throw Error('sceneMetadataProfile must be authored or minimal');
   const structure = inspectStructure(source);
-  const metadata = frontmatter(structure);
   const start = structure.lines[structure.start]?.start ?? source.length;
   const eol = structure.lines.find(line => line.eol)?.eol || '\n';
   const body = source.slice(start);
   const prefix = opening.exec(body)[0];
   let remaining = body.slice(prefix.length);
-  if (state.test(remaining)) remaining = remaining.replace(state, '');
-  else if (/^\*\*(?:Date|Location|Domain):?\*\*/i.test(remaining)) {
+  const hasState = state.test(remaining);
+  const hasRows = /^\*\*(?:Date|Location|Domain):?\*\*/i.test(remaining);
+  if (profile === undefined && !hasState && !hasRows) return source;
+  const metadata = frontmatter(structure);
+  if (hasState) remaining = remaining.replace(state, '');
+  else if (hasRows) {
     while (field.test(remaining)) remaining = remaining.replace(field, '');
   }
   const date = metadata.story_date ? formatDate(metadata.story_date) : '';

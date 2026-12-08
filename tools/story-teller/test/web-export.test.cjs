@@ -135,4 +135,10 @@ test('minimal scene metadata projects date and place while preserving machine ou
  const body=p.scenes[1].data.source;
  assert.equal(body,'# Next\n\n30 August 2026 — Network\n\n'+output);
  assert.match(await fs.readFile(file,'utf8'),/HIDDEN_SCENE_STATUS/);
+ delete manifest.settings.sceneMetadataProfile;
+ await fs.writeFile(project,JSON.stringify(manifest));
+ assert.equal((await prepareWeb(root)).scenes[1].data.source, body);
+ manifest.settings.sceneMetadataProfile='authored';
+ await fs.writeFile(project,JSON.stringify(manifest));
+ assert.match((await prepareWeb(root)).scenes[1].data.source,/HIDDEN_SCENE_STATUS/);
 });

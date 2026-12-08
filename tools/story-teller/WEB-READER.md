@@ -12,7 +12,7 @@ The folder picker is VS Code's native Save dialog: enter the name of a new outpu
 
 The exported folder is the publication preview. Only explicitly approved, reachable supporting notes can appear in the snapshot. Preview Scene in VS Code continues to use the author's working files. See [Supporting notes and publication eligibility](PUBLICATION-ELIGIBILITY.md).
 
-Set `settings.sceneMetadataProfile` to `minimal` in `story-teller.project.json` to show a date and location or domain after each scene title. It reads `story_date` and prefers `location` to `domain`. It replaces the opening State callout or recognised opening metadata rows. Missing fields are omitted. Authored chat, machine output and reports remain in the scene. The default `authored` profile preserves existing projects. New manuscript imports copy `scene_metadata_profile` from the book note into this setting when configured.
+Set `settings.sceneMetadataProfile` to `minimal` in `story-teller.project.json` to show a date and location or domain after each scene title. It reads `story_date` and prefers `location` to `domain`. It replaces the opening State callout or recognised opening metadata rows. Missing fields are omitted. Authored chat, machine output and reports remain in the scene. By default, recognised opening State blocks use the minimal presentation. Set `authored` explicitly to preserve the original presentation. New manuscript imports copy `scene_metadata_profile` from the book note into this setting when configured.
 
 ## Build/export from the command line
 
