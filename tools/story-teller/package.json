@@ -28,6 +28,10 @@
   "contributes": {
     "commands": [
       {
+        "command": "storyTeller.showBuildInfo",
+        "title": "Story Teller: Show Build Info"
+      },
+      {
         "command": "storyTeller.renameSceneFile",
         "title": "Story Teller: Rename / Move Scene File"
       },

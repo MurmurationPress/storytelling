@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('node:fs/promises');
+const { BUILD_IDENTITY } = require('./build-identity.cjs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
@@ -267,7 +268,7 @@ async function exportWeb(projectRoot,destination,{beforeWrite=()=>{},analytics}=
     await verifyWebPublication(prepared.root, temp, expectedScenes, manifest);
     await fs.mkdir(destination);reserved=true;
     await fs.rename(temp,destination);reserved=false;
-    return {destination,warnings:prepared.warnings,scenes:prepared.book.scenes.length,pages:prepared.scenes.length,assets:prepared.assets.size};
+    return {destination,build:BUILD_IDENTITY,publicationSafety:{status:'passed'},warnings:prepared.warnings,scenes:prepared.book.scenes.length,pages:prepared.scenes.length,assets:prepared.assets.size};
   } catch(error) {if(reserved)await fs.rmdir(destination);throw error;}
   finally {await fs.rm(temp,{recursive:true,force:true});}
 }

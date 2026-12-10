@@ -1,5 +1,6 @@
 'use strict';
 const esbuild = require('esbuild');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const styles = path.resolve(__dirname, '../src/mermaid-styles.cjs');
@@ -34,4 +35,11 @@ const diagramStyles = {
   for (const [source, output] of [['webview.cjs','player.js'],['web-entry.cjs','web-reader.js']])
     await esbuild.build({ entryPoints: [`src/${source}`], bundle: true, platform: 'browser', outfile: `dist/${output}`, plugins: [diagramStyles], logLevel: 'info' });
   require('./bundle-licences.cjs');
+  const git = args => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  let sha = process.env.GITHUB_SHA || 'unknown', dirty = null;
+  try {
+    sha = git(['rev-parse', 'HEAD']);
+    dirty = Boolean(git(['status', '--porcelain', '--untracked-files=no']));
+  } catch { /* Source archives can lack Git metadata. */ }
+  await fs.writeFile('dist/build-identity.json', JSON.stringify({ sha, dirty }, null, 2) + '\n');
 })().catch(error => { console.error(error); process.exitCode = 1; });

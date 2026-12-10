@@ -28,7 +28,7 @@ Existing public snapshots are immutable. Review and approve individual source no
 
 ## Check the installed exporter
 
-Check the installed version in the Extensions view of the editor you use. VS Code and VSCodium keep separate extension installations. Use a build that includes the source permission checks introduced in 0.21.0 and export to a new folder for validation.
+Run **Story Teller: Show Build Info** in the editor profile used for export. Compare the version and Git SHA with the intended VSIX. Follow the [installation instructions](README.md#install-and-open-an-adaptation) when replacing an older build. Use a build that includes the source permission checks introduced in 0.21.0 and export to a new folder for validation.
 
 Before exposing the output folder, the exporter rereads the current project and supporting-note files. It verifies the staged supporting graph, rendered excerpts, links and assets, and stops if a staged note differs from its authorised source. Use the exported reader for your final spoiler review. The chapter text can still contain authored names and aliases after private notes have been omitted.
 
