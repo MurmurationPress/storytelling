@@ -194,3 +194,15 @@ test('source excerpts bound the entire web snapshot and refresh revoked permissi
  assert.ok(!book.notes['Revocable.md']);
  assert.ok(!book.targets.Revocable);
 });
+
+
+test('final publication verification rejects injected note content before exposing the staged export', async t => {
+ const {root,destination}=await fixture(t);
+ let checked=false;
+ await assert.rejects(exportWeb(root,destination,{beforeWrite(prepared) {
+   if (checked) return;
+   checked=true;
+   prepared.book.notes['JANUS early.md'].html+='EXCERPT_PRIVATE_INJECTED';
+ }}),/Publication safety check failed: note differs/);
+ await assert.rejects(fs.stat(destination),{code:'ENOENT'});
+});
