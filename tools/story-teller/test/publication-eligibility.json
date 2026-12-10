@@ -1,0 +1,92 @@
+[
+  [
+    "publishable: true",
+    "EMERGENCE",
+    "eligible"
+  ],
+  [
+    "publishable: false",
+    "EMERGENCE",
+    "private"
+  ],
+  [
+    "world_scope: [EMERGENCE]",
+    "EMERGENCE",
+    "private"
+  ],
+  [
+    "epub_reference: true",
+    "EMERGENCE",
+    "private"
+  ],
+  [
+    "publishable: \"true\"",
+    "EMERGENCE",
+    "invalid"
+  ],
+  [
+    "publishable: yes",
+    "EMERGENCE",
+    "invalid"
+  ],
+  [
+    "publishable: true\npublishable: false",
+    "EMERGENCE",
+    "invalid"
+  ],
+  [
+    "allow: &allow true\npublishable: *allow",
+    "EMERGENCE",
+    "invalid"
+  ],
+  [
+    "publishable: true\npublish: false",
+    "EMERGENCE",
+    "excluded"
+  ],
+  [
+    "publishable: true\nexclude: true",
+    "EMERGENCE",
+    "excluded"
+  ],
+  [
+    "publishable: true\nepub_reference: false",
+    "EMERGENCE",
+    "excluded"
+  ],
+  [
+    "publishable: true\npublication_scope:\n  - EMERGENCE\n  - MULTIPLICITY",
+    "EMERGENCE",
+    "eligible"
+  ],
+  [
+    "publishable: true\npublication_scope: [emergence]",
+    "EMERGENCE",
+    "out-of-scope"
+  ],
+  [
+    "publishable: true\npublication_scope: [EMERGENCE]",
+    null,
+    "invalid"
+  ],
+  [
+    "publishable: true\npublication_scope: EMERGENCE",
+    "EMERGENCE",
+    "invalid"
+  ],
+  [
+    "publishable: true\npublication_scope: []",
+    "EMERGENCE",
+    "invalid"
+  ],
+  [
+    "publishable: true\npublication_scope: [EMERGENCE, 7]",
+    "EMERGENCE",
+    "invalid"
+  ],
+  [
+    "publishable: true\npublication_scope: [EMERGENCE, EMERGENCE]",
+    "EMERGENCE",
+    "invalid"
+  ]
+]

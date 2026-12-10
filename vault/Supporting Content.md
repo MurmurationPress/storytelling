@@ -36,3 +36,7 @@ Record the entry point, revealing content/link chain and proposed correction for
 
 The review is scoped to the book's own exported Supporting Content. Project scoping prevents access to unrelated vault material; it does not prevent spoilers within the publication. This is a human/editorial review rule using existing explicit links and note versions, not an implemented automatic spoiler filter, reader-progress gate or new engine.
 
+
+## Publication excerpts
+
+Web export honours a supporting note’s source-level `epub_reference_section` before discovering nested links and assets. Choose a unique reader heading or a marked top-level paragraph. The authoring preview continues to open the full note. Saved EPUB selections apply only in the EPUB compiler. See the [publication eligibility guide](../tools/story-teller/PUBLICATION-ELIGIBILITY.md).

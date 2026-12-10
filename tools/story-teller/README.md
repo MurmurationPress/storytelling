@@ -38,6 +38,8 @@ An outline click cannot be relied on to unlock audio inside the webview. Visual 
 
 ## Supporting Markdown notes
 
+Extension preview uses your authoring notes. Reader-facing exports follow the [publication eligibility contract](PUBLICATION-ELIGIBILITY.md).
+
 Open the adaptation project folder containing `story-teller.project.json`. Add supporting `.md` files in the fixed **`Supporting Content/`** folder beside that manifest. There is no new setting or manifest version. New imports create the empty folder; create it with VS Code's Explorer for an existing project. Notes are excluded from discovery and cannot appear in the manifest's Part–Scene playback sequence, even if their frontmatter says `type: scene`. Preview Scene/Preview This Beat also refuse to perform a supporting note; read it through a scene link.
 
 ```text
@@ -561,6 +563,10 @@ Publication of the examples/authoring guide uses its [dedicated Story Telling ta
 ## Readable project files
 
 New imports use version 2 readable scene and asset paths, retaining stable IDs and explicit order. See [migration, reimport, rename and recovery instructions](READABLE-FILES.md). Existing version 1 projects remain readable; migration creates a validated sibling copy and retains the original.
+
+### Supporting-note publication controls (0.21.0, unreleased)
+
+Web snapshots apply explicit note eligibility and exact optional publication scope before traversing references or staging images. An optional minimal scene metadata profile presents date and location or domain. Existing authoring preview and saving workflows remain available.
 
 ### Mixed callouts containing chats (0.20.0, accepted)
 

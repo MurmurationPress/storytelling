@@ -1,0 +1,112 @@
+{
+  "narrative": "Narrative introduction. [[Restricted|first glossary link]] [[Block|approved paragraph]] [[Missing|missing excerpt]] [[Malformed|invalid excerpt]] [[Ambiguous|duplicate excerpt]] [[Revocable|revocable note]].\n\n[Back to the opening](#opening).\n\n## Opening {#opening}\n\nOrdinary manuscript navigation.",
+  "later": "Later narrative position. [[Restricted|second glossary link]].",
+  "dataview": "TABLE WITHOUT ID classification\nFROM \"Notes\"\nSORT classification ASC",
+  "base": "filters: file.inFolder(\"Notes\")\nviews:\n  - type: table\n    name: Review\n    order: [file.name, classification]\n",
+  "notes": {
+    "Restricted": "---\npublishable: true\nepub_reference: true\npublication_scope: [EMERGENCE]\nepub_reference_section: Reader\nclassification: EXCERPT_PRIVATE_PROJECTION\n---\n## Archive\n\nEXCERPT_PRIVATE_ARCHIVE\n\n## *Reader*\n\nApproved interpretation. [[Nested|secondary explanation]] [[#Archive|local archive]] [[Restricted#Archive|explicit archive]]\n\n![Approved plate](approved.png)\n\n~~~dataview\nLIST classification WHERE classification = \"EXCERPT_PRIVATE_QUERY_LITERAL\"\n~~~\n\n## Late\n\nEXCERPT_PRIVATE_LATE\n\n![Private plate](outside.png)\n\n~~~mermaid\ngraph TD\n  secret[\"EXCERPT_PRIVATE_DIAGRAM\"]\n~~~\n\n[[Unreachable|an internal letter]]\n",
+    "Nested": "---\npublishable: true\nepub_reference: true\nepub_reference_section: Reader\n---\n## Reader\n\nApproved nested text. [[Restricted|glossary]] [[Restricted#Late|later account]].\n\n## Late\n\nEXCERPT_PRIVATE_NESTED\n",
+    "Block": "---\npublishable: true\nepub_reference: true\nepub_reference_section: \"^permitted\"\n---\nEXCERPT_PRIVATE_BEFORE_BLOCK\n\nApproved marked paragraph. ^permitted\n\nEXCERPT_PRIVATE_AFTER_BLOCK\n",
+    "Missing": "---\npublishable: true\nepub_reference: true\nepub_reference_section: Missing heading\n---\nEXCERPT_PRIVATE_MISSING\n",
+    "Malformed": "---\npublishable: true\nepub_reference: true\nepub_reference_section: null\n---\nEXCERPT_PRIVATE_MALFORMED\n",
+    "Ambiguous": "---\npublishable: true\nepub_reference: true\nepub_reference_section: Reader\n---\n## Reader\n\nEXCERPT_PRIVATE_AMBIGUOUS_ONE\n\n## reader\n\nEXCERPT_PRIVATE_AMBIGUOUS_TWO\n",
+    "Revocable": "---\npublishable: true\nepub_reference: true\nepub_reference_section: Reader\n---\n## Reader\n\nApproved before revocation.\n\n## Internal\n\nEXCERPT_PRIVATE_REVOKED_INTERNAL\n",
+    "Unreachable": "---\npublishable: true\nepub_reference: true\n---\nEXCERPT_PRIVATE_UNREACHABLE\n",
+    "Projection Control": "---\npublishable: true\nepub_reference: true\nclassification: Public projection control\n---\nOnly used by the native query.\n",
+    "Local Control": "---\npublishable: true\nepub_reference: true\nclassification: EXCERPT_PRIVATE_LOCAL_PROJECTION\n---\n## Reader\n\nLocally selected reader text.\n\n## Late\n\nFixture used only in the EPUB local setting regression.\n"
+  },
+  "selectorCases": [
+    [
+      "## Reader\n\nAllowed.\n\n## Private\n\nEXCERPT_PRIVATE_TAIL",
+      "Reader",
+      "## Reader\n\nAllowed."
+    ],
+    [
+      "Reader\n======\n\nAllowed.\n\nPrivate\n=======\n\nEXCERPT_PRIVATE_TAIL",
+      "Reader",
+      "Reader\n======\n\nAllowed."
+    ],
+    [
+      "```md\n## Reader\n```\n\n## Reader\n\nAllowed.",
+      "Reader",
+      "## Reader\n\nAllowed."
+    ],
+    [
+      "%%\n## Reader\nEXCERPT_PRIVATE_COMMENT\n%%\n\n## Reader\n\nAllowed.",
+      "Reader",
+      "## Reader\n\nAllowed."
+    ],
+    [
+      "<!--\n## Reader\nEXCERPT_PRIVATE_COMMENT\n-->\n\n## Reader\n\nAllowed.",
+      "Reader",
+      "## Reader\n\nAllowed."
+    ],
+    [
+      "Private.\n\nApproved. ^read\n\nPrivate after.",
+      "^read",
+      "Approved."
+    ],
+    [
+      "Approved. ^read\nPrivate on continuation.",
+      "^read",
+      null
+    ],
+    [
+      "Approved. ^read\n\nDuplicate. ^read",
+      "^read",
+      null
+    ],
+    [
+      "# Reader\n\nFirst.\n\n# reader\n\nSecond.",
+      "Reader",
+      null
+    ],
+    [
+      "\n> ## Reader\n> Hidden quoted example.",
+      "Reader",
+      null
+    ],
+    [
+      "Text.",
+      "",
+      null
+    ],
+    [
+      "Text.",
+      false,
+      null
+    ],
+    [
+      "Text.",
+      null,
+      null
+    ],
+    [
+      "Text.",
+      [
+        "Reader"
+      ],
+      null
+    ],
+    [
+      "Text.",
+      "^bad id",
+      null
+    ],
+    [
+      "Text.",
+      "#Reader",
+      null
+    ],
+    [
+      "::: {.wrapper}\n\n## Reader\n\nEXCERPT_PRIVATE_IN_DIV\n\n:::\n",
+      "Reader",
+      null
+    ],
+    [
+      "## Reader\n\n<!-- EXCERPT_PRIVATE_COMMENT_IN_SECTION -->\n\nApproved.",
+      "Reader",
+      "## Reader\n\n                                           \n\nApproved."
+    ]
+  ]
+}

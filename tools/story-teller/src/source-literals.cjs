@@ -17,4 +17,18 @@ function literalLine(structure,line) {
   if(local<bodyLine||line===span.end-1)return true;
   return inner.spans.some(s=>['fence','code_block'].includes(s.type)&&local>=s.start&&local<s.end);
 }
-module.exports={literalLine,formattedInfo};
+function isLiteralAt(line, offset) {
+  if (offset > 0 && line[offset - 1] === '\\') return true;
+  let insideCode = false, ticks = 0;
+  for (let i = 0; i < offset; i++) {
+    if (line[i] === '\\') { i++; continue; }
+    if (line[i] !== '`') continue;
+    let j = i; while (line[j] === '`') j++;
+    const count = j - i;
+    if (!insideCode) { insideCode = true; ticks = count; }
+    else if (ticks === count) insideCode = false;
+    i = j - 1;
+  }
+  return insideCode;
+}
+module.exports={literalLine,formattedInfo,isLiteralAt};

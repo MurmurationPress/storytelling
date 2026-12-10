@@ -1,3 +1,6 @@
+---
+publishable: true
+---
 # JANUS: the later account
 
 In this fictional example, JANUS is a name on a public notice after the harbour opens.

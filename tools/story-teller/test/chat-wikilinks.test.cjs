@@ -83,11 +83,11 @@ test('speaker and heading targets participate in export resolution and diagnosti
   await fs.writeFile(path.join(root,'scenes/Chat.md'),wrap('# [[Missing heading|Meeting]]\n@viewer [[MetadataOnly|StillLearning]]\n@ticks\n[[https://invalid.test|StillLearning]]: Hello\n[[Celia|Other]]: [[Missing body]]\n[[Missing speaker|Friend]]: Hi'));
   const result = await prepareWeb(root), refs = result.scenes[0].data.supporting;
   assert.equal(result.book.targets.Celia.id, 'Celia.md');
-  for (const target of ['Missing heading','https://invalid.test','Missing body','Missing speaker']) assert.ok(Object.hasOwn(refs.links,target), target);
+  for (const target of ['Missing heading','https://invalid.test','Missing body','Missing speaker']) assert.ok(!Object.hasOwn(refs.links,target), target);
   assert.ok(!Object.hasOwn(refs.links,'MetadataOnly'));
-  assert.match(JSON.stringify(refs.diagnostics),/Missing heading/);
-  assert.match(JSON.stringify(refs.diagnostics),/Missing speaker/);
-  assert.match(JSON.stringify(refs.diagnostics),/unsupported|URLs/);
+  assert.match(JSON.stringify(result.warnings),/Missing heading/);
+  assert.match(JSON.stringify(result.warnings),/Missing speaker/);
+  assert.match(JSON.stringify(result.warnings),/unsupported|URLs/);
   assert.equal(parseScene(result.scenes[0].data.source).beats[0].blocks[0].messages[0].speaker,'StillLearning');
 });
 

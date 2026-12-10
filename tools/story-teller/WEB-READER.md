@@ -8,6 +8,12 @@ Open the folder containing `story-teller.project.json`. Run **Story Teller: Expo
 
 The folder picker is VS Code's native Save dialog: enter the name of a new output directory, not an existing folder to replace. Cancellation before confirmation writes nothing. Export builds in a temporary sibling and publishes the directory only after tracked source hashes and dirty buffers are rechecked (conflicting repeated reads abort rather than replacing an earlier hash); failure removes the temporary output. Concurrent creation of a destination is refused.
 
+## Publication profile
+
+The exported folder is the publication preview. Only explicitly approved, reachable supporting notes can appear in the snapshot. Preview Scene in VS Code continues to use the author's working files. See [Supporting notes and publication eligibility](PUBLICATION-ELIGIBILITY.md).
+
+Set `settings.sceneMetadataProfile` to `minimal` in `story-teller.project.json` to show a date and location or domain after each scene title. It reads `story_date` and prefers `location` to `domain`. It replaces the opening State callout or recognised opening metadata rows. Missing fields are omitted. Authored chat, machine output and reports remain in the scene. By default, recognised opening State blocks use the minimal presentation. Set `authored` explicitly to preserve the original presentation. New manuscript imports copy `scene_metadata_profile` from the book note into this setting when configured.
+
 ## Build/export from the command line
 
 Authors need Node.js 22+ only for the build/export step:

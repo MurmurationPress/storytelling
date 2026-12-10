@@ -9,8 +9,8 @@ async def run():
     root = pathlib.Path(tempfile.mkdtemp(prefix='supporting-touch-'))
     project = root/'project';(project/'scenes').mkdir(parents=True);(project/'Supporting Content').mkdir()
     (project/'scenes/Scene.md').write_text('Opening.\n\n[[Detail|Touch detail]]')
-    (project/'Supporting Content/Detail.md').write_text('# Detail\n\n'+('A fictional supporting explanation. '*40)+'\n\n[[Other|Nested detail]]')
-    (project/'Supporting Content/Other.md').write_text('# Other\n\nAnother fictional note.')
+    (project/'Supporting Content/Detail.md').write_text('---\npublishable: true\n---\n# Detail\n\n'+('A fictional supporting explanation. '*40)+'\n\n[[Other|Nested detail]]')
+    (project/'Supporting Content/Other.md').write_text('---\npublishable: true\n---\n# Other\n\nAnother fictional note.')
     (project/'story-teller.project.json').write_text(json.dumps({'schema':'story-teller-project','version':1,'title':'Synthetic touch regression','parts':[],'scenes':[{'id':'s','partId':None,'label':'1','title':'Scene','file':'scenes/Scene.md'}]}))
     renderer=pathlib.Path(__file__).resolve().parent.parent
     subprocess.run(['node',str(renderer/'src/web-export.cjs'),str(project),str(root/'export')],check=True,capture_output=True)

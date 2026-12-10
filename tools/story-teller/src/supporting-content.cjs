@@ -5,6 +5,7 @@ const path = require('node:path');
 const { inside } = require('./media.cjs');
 const { renderMarkdown } = require('./markdown.cjs');
 const { inspectStructure } = require('./structure.cjs');
+const { omitPublicationQueries } = require('./publication-excerpt.cjs');
 const { supportingFolder } = require('./book-matter.cjs');
 const SUPPORTING_FOLDER = 'Supporting Content';
 function targetPath(target) {
@@ -33,7 +34,7 @@ async function indexSupporting(projectRoot, manifest) {
     }
   }
   await walk(root); files.sort();
-  return { root, files, project };
+  return { root, files, project, canonical };
 }
 function resolveTarget(index, target) {
   const { file, explicit } = targetPath(target);
@@ -48,30 +49,49 @@ async function noteFile(index, target) {
   try { canonical = await fs.realpath(file); }
   catch { throw Error(`Note ${id} is missing or unreadable`); }
   const root = await fs.realpath(index.root);
-  if (!inside(index.project, root) || !inside(root, canonical) || !(await fs.stat(canonical)).isFile()) throw Error(`Note ${id} resolves outside Supporting Content or is not a regular file`);
+  if (!inside(index.project, root) || !inside(root, canonical) || !(await fs.stat(canonical)).isFile()) {
+    throw Object.assign(Error(`Note ${id} resolves outside Supporting Content or is not a regular file`), {code:'ESTORYBOUNDARY'});
+  }
   return { id, file: canonical };
 }
-async function describeLinks(index, refs) {
+async function describeLinks(index, refs, resolve = target => noteFile(index, target), publication = false) {
   const links = Object.create(null), diagnostics = [];
   for (const ref of refs) {
     if (!Object.hasOwn(links, ref.target)) {
-      try { links[ref.target] = { id: (await noteFile(index, ref.target)).id }; }
-      catch (error) { links[ref.target] = { error: error.message }; }
+      try { links[ref.target] = { id: (await resolve(ref.target)).id }; }
+      catch (error) {
+        if ((publication && error.code === 'ESTORYBOUNDARY') || error.code === 'ESTORYSTALE') throw error;
+        links[ref.target] = { error: error.message, ...(publication ? { expected: error.code === 'ESTORYPRIVATE' } : {}) };
+      }
     }
-    if (links[ref.target].error) diagnostics.push(`Line ${ref.line}: [[${ref.target}]]: ${links[ref.target].error}`);
+    if (links[ref.target].error && !links[ref.target].expected) diagnostics.push(`Line ${ref.line}: [[${ref.target}]]: ${links[ref.target].error}`);
   }
   return { links, diagnostics };
 }
-async function loadSupporting(index, target, { readText = file => fs.readFile(file, 'utf8') } = {}) {
-  const { id, file } = await noteFile(index, target);
-  const source = await readText(file);
-  const structure = inspectStructure(source);
-  if (structure.frontmatter && !structure.frontmatter.closed) throw Error(`Note ${id} has unclosed frontmatter; close its initial YAML block`);
-  const first = structure.frontmatter?.end || 0;
-  const body = source.slice(structure.lines[first]?.start ?? source.length);
+function supportingBody(structure) {
+  const { frontmatter, lines, source } = structure;
+  if (frontmatter && !frontmatter.closed) throw Error('Unclosed YAML frontmatter; close its initial YAML block');
+  return source.slice(lines[structure.start]?.start ?? source.length);
+}
+
+async function loadSupporting(index, target, {
+  readText = file => fs.readFile(file, 'utf8'),
+  resolve = requested => noteFile(index, requested),
+  publication = false
+} = {}) {
+  const { id, file, structure = inspectStructure(await readText(file)), excerpt } = await resolve(target);
+  const first = structure.start + (excerpt?.lineOffset || 0);
+  const original = excerpt?.markdown ?? supportingBody(structure);
+  const queries = publication ? omitPublicationQueries(original) : {markdown:original};
+  const body = queries.markdown;
   const rendered = renderMarkdown(body, { firstLine: first + 1 });
   const refs = rendered.references.map(ref => ({ ...ref, line: ref.line + first }));
-  return { id, file, title: path.posix.basename(id).replace(/\.md$/i, ''), html: rendered.html,
-    images: rendered.images, imageLines: Object.fromEntries(Object.entries(rendered.imageLines).map(([src,line])=>[src,line+first])), ...(await describeLinks(index, refs)) };
+  const {links, diagnostics} = await describeLinks(index, refs, resolve, publication);
+  if (queries.omitted) diagnostics.push('Authoring query omitted. Write reader-facing prose or link to an approved supporting note.');
+  const publicLinks = Object.fromEntries(Object.entries(links).filter(([,entry]) => entry.id));
+  return { id, file, title: path.posix.basename(id).replace(/\.md$/i, ''),
+    html: publication ? renderMarkdown(body, {firstLine:first + 1, publicLinks}).html : rendered.html,
+    images: rendered.images, imageLines: Object.fromEntries(Object.entries(rendered.imageLines).map(([src,line])=>[src,line+first])),
+    links: publication ? publicLinks : links, diagnostics };
 }
-module.exports = { SUPPORTING_FOLDER, targetPath, indexSupporting, resolveTarget, noteFile, describeLinks, loadSupporting };
+module.exports = { SUPPORTING_FOLDER, targetPath, indexSupporting, resolveTarget, noteFile, describeLinks, loadSupporting, supportingBody };

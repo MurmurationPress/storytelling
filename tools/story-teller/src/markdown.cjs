@@ -2,8 +2,9 @@
 const MarkdownIt = require('markdown-it');
 function wikiLinks(md) {
   md.inline.ruler.before('link', 'story_wikilink', (state, silent) => {
-    const start = state.pos;
-    if (state.src.slice(start, start + 2) !== '[[' || state.src[start - 1] === '!') return false;
+    const embed = state.env?.publicLinks && state.src.startsWith('![[', state.pos);
+    const start = state.pos + (embed ? 1 : 0);
+    if (state.src.slice(start, start + 2) !== '[[' || (!embed && state.src[start - 1] === '!')) return false;
     const end = state.src.indexOf(']]', start + 2);
     if (end < 0 || /[\r\n]/.test(state.src.slice(start, end))) return false;
     const value = state.src.slice(start + 2, end), separator = value.indexOf('|');
@@ -12,12 +13,13 @@ function wikiLinks(md) {
     if (!label) return false;
     if (!silent) {
       const token = state.push('story_wikilink', '', 0);
-      token.content = label; token.meta = { target, offset: start };
+      token.content = label; token.meta = { target, offset: start, embed };
     }
     state.pos = end + 2; return true;
   });
-  md.renderer.rules.story_wikilink = (tokens, index) => {
+  md.renderer.rules.story_wikilink = (tokens, index, _options, env) => {
     const token = tokens[index];
+    if (env?.publicLinks && (token.meta.embed || !Object.hasOwn(env.publicLinks, token.meta.target))) return md.utils.escapeHtml(token.content);
     return `<span data-story-target="${md.utils.escapeHtml(token.meta.target)}">${md.utils.escapeHtml(token.content)}</span>`;
   };
 }
@@ -98,10 +100,10 @@ function chatMessage(text) {
   return null;
 }
 const noteMarkdown = createMarkdown();
-function renderMarkdown(source, { firstLine = 1 } = {}) {
-  const tokens = noteMarkdown.parse(source, {});
+function renderMarkdown(source, { firstLine = 1, publicLinks } = {}) {
+  const tokens = noteMarkdown.parse(source, { publicLinks });
   const imageLines = Object.create(null);
   for (const token of tokens) for (const child of token.children || []) if (child.type === 'image') imageLines[child.attrGet('src') || ''] ??= (token.map?.[0] || 0) + 1;
-  return { imageLines, html: noteMarkdown.renderer.render(tokens, noteMarkdown.options, { firstLine }), images: imagesIn(tokens), references: references(tokens) };
+  return { imageLines, html: noteMarkdown.renderer.render(tokens, noteMarkdown.options, { firstLine, publicLinks }), images: imagesIn(tokens), references: references(tokens) };
 }
 module.exports = { inlineText, wikiLinks, createMarkdown, references, imagesIn, renderChat, renderMarkdown, chatMessage };

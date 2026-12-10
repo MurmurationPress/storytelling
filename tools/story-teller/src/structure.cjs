@@ -10,7 +10,7 @@ function inspectStructure(source) {
   if (!lines.length || lines.at(-1).eol) lines.push({ text: '', eol: '', start: source.length, end: source.length });
   let start = 0;
   let frontmatter = null;
-  if (lines[0].text.replace(/^\uFEFF/, '') === '---') {
+  if (/^\uFEFF?---[ \t]*$/.test(lines[0].text)) {
     const closing = lines.findIndex((line, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(line.text));
     frontmatter = { start: 0, end: closing < 0 ? lines.length : closing + 1, closed: closing >= 0 };
     if (closing >= 0) start = closing + 1;
