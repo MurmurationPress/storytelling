@@ -29,7 +29,11 @@ function currentEditor() {
   }
   return editor;
 }
+const { BUILD_LABEL } = require('./build-identity.cjs');
+
 function activate(context) {
+  context.subscriptions.push(vscode.commands.registerCommand('storyTeller.showBuildInfo',
+    () => vscode.window.showInformationMessage(BUILD_LABEL)));
   const diagramOutput = vscode.window.createOutputChannel('Story Teller diagram diagnostics');
   context.subscriptions.push(diagramOutput);
   require('./readable-command.cjs').registerReadable(vscode, context);

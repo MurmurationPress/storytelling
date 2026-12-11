@@ -1,7 +1,9 @@
 'use strict';
 const fs = require('node:fs/promises');
+const { BUILD_IDENTITY } = require('./build-identity.cjs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const { matterDocuments } = require('./book-matter.cjs');
 const { applySceneMetadata } = require('./scene-publication-metadata.cjs');
 const { hasSceneHeading } = require('./scene-heading.cjs');
@@ -54,6 +56,93 @@ function analyticsConfig(value, scenes) {
   return { measurementId: value.measurementId, publicationId: value.publicationId, stories,
     revision: digest(stories.map(item => scenes.find(scene => scene.id === item.sceneId).data.source).join('\n')) };
 }
+async function publicationNote(index, target, publicationId, read) {
+  const note = await noteFile(index, target);
+  const structure = inspectStructure(await read(note.file));
+  const decision = publicationDecision(structure, publicationId);
+  let excerpt;
+  if (decision.status === 'eligible' && Object.hasOwn(decision.metadata, 'epub_reference_section')) {
+    try {
+      excerpt = publicationExcerpt(supportingBody(structure), decision.metadata.epub_reference_section);
+    } catch (error) {
+      return { ...note, decision: { status: 'invalid', reason: error.message } };
+    }
+  }
+  return { ...note, structure, decision, excerpt };
+}
+
+function requireEligible(note) {
+  if (note.decision.status !== 'eligible') {
+    throw Object.assign(Error(note.decision.reason), { code: 'ESTORYPRIVATE' });
+  }
+  return note;
+}
+
+function publicationMediaAdapter(root) {
+  return { Uri:{file:fsPath=>({fsPath,scheme:'file'})}, FileType:{File:1}, workspace:{getWorkspaceFolder:()=>({uri:{fsPath:root}}),fs:{stat:async uri=>({type:(await fs.stat(uri.fsPath)).isFile()?1:0}),readFile:uri=>fs.readFile(uri.fsPath)}} };
+}
+const inspectPublicationImage = (adapter, file, source) =>
+  inspectImage(adapter, { uri: { scheme: 'file', fsPath: file } }, source);
+const imageAssetName = (file, hash) => `assets/${hash}${path.extname(file).toLowerCase()}`;
+
+async function verifyWebPublication(root, staged, expectedScenes, manifest) {
+  const fail = message => { throw Error(`Publication safety check failed: ${message}`); };
+  const readJson = async file => JSON.parse(await fs.readFile(path.join(staged, file), 'utf8'));
+  const book = await readJson('publication.json');
+  const index = await indexSupporting(root, manifest);
+  const files = new Map();
+  const resolve = async target => {
+    const id = resolveTarget(index, target);
+    if (!files.has(id)) {
+      files.set(id, publicationNote(index, target, manifest.publicationId, file => fs.readFile(file, 'utf8')));
+    }
+    return requireEligible(await files.get(id));
+  };
+  const adapter = publicationMediaAdapter(root);
+  const assets = new Set(), reached = new Set(), pending = [], expectedTargets = Object.create(null);
+  const enqueueLinks = links => {
+    Object.assign(expectedTargets, links);
+    pending.push(...Object.values(links).map(entry => entry.id));
+  };
+  for (const [file, expected] of expectedScenes) {
+    const scene = await readJson(file);
+    if (JSON.stringify(scene) !== expected) fail(`scene payload changed: ${file}`);
+    enqueueLinks(scene.supporting.links);
+    for (const { url } of Object.values(scene.media)) if (url) assets.add(url);
+  }
+  for (const id of pending) {
+    if (reached.has(id)) continue;
+    reached.add(id);
+    const entry = book.notes[id];
+    const note = await loadSupporting(index, `./${id}`, { resolve, publication: true });
+    if (!entry || entry.id !== id || entry.title !== note.title || entry.html !== note.html ||
+        !isDeepStrictEqual(entry.links, note.links) || entry.diagnostics?.length) fail(`note differs from the approved source excerpt: ${id}`);
+    const media = {};
+    for (const source of note.images) {
+      try {
+        const uri = await inspectPublicationImage(adapter, note.file, source);
+        const name = imageAssetName(uri.fsPath, digest(await fs.readFile(uri.fsPath)));
+        media[source] = { url: name };
+        assets.add(name);
+      } catch (error) {
+        if (/outside|permitted resource root/.test(error.message)) throw error;
+        media[source] = { error: error.message };
+      }
+    }
+    const expected = { id, title: note.title, html: note.html, links: note.links, diagnostics: [], media };
+    if (!isDeepStrictEqual(entry, expected)) fail(`note media or metadata differs from the approved excerpt: ${id}`);
+    enqueueLinks(note.links);
+  }
+  if (Object.keys(book.notes).length !== reached.size ||
+      !isDeepStrictEqual(book.targets, { ...expectedTargets })) fail('unexpected notes or link targets');
+  const paths = (await fs.readdir(path.join(staged, 'assets'))).map(name => `assets/${name}`);
+  if (paths.length !== assets.size || paths.some(name => !assets.has(name))) fail('unexpected or missing assets');
+  for (const name of paths) {
+    const hash = digest(await fs.readFile(path.join(staged, name)));
+    if (name !== `assets/${hash}${path.extname(name)}`) fail(`asset contents changed: ${name}`);
+  }
+}
+
 async function prepareWeb(projectRoot, options = {}) {
   const root = await fs.realpath(projectRoot);
   const manifestFile=await localFile(root,'story-teller.project.json'),manifestBytes=await fs.readFile(manifestFile);
@@ -75,34 +164,21 @@ async function prepareWeb(projectRoot, options = {}) {
   const resolve = async target => {
     const id = resolveTarget(index, target);
     if (!decisions.has(id)) decisions.set(id, (async () => {
-      const note = await noteFile(index, target);
+      const note = await publicationNote(index, target, manifest.publicationId, read);
       resolvedFiles.set(path.join(index.root, note.id), note.file);
-      const structure = inspectStructure(await read(note.file));
-      const decision = publicationDecision(structure, manifest.publicationId);
-      let excerpt;
-      if (decision.status === 'eligible' && Object.hasOwn(decision.metadata,'epub_reference_section')) {
-        try {
-          excerpt = publicationExcerpt(supportingBody(structure), decision.metadata.epub_reference_section);
-        } catch (error) {
-          return {...note, decision:{status:'invalid', reason:error.message}};
-        }
-      }
-      return {...note, structure, decision, excerpt};
+      return note;
     })());
     const note = await decisions.get(id);
-    if (note.decision.status !== 'eligible') {
-      if (note.decision.status === 'invalid') invalid.add(`${id}: ${note.decision.reason}`);
-      throw Object.assign(Error(note.decision.reason), {code:'ESTORYPRIVATE'});
-    }
-    return note;
+    if (note.decision.status === 'invalid') invalid.add(`${id}: ${note.decision.reason}`);
+    return requireEligible(note);
   };
-  const adapter = { Uri:{file:fsPath=>({fsPath,scheme:'file'})}, FileType:{File:1}, workspace:{getWorkspaceFolder:()=>({uri:{fsPath:root}}),fs:{stat:async uri=>({type:(await fs.stat(uri.fsPath)).isFile()?1:0}),readFile:uri=>fs.readFile(uri.fsPath)}} };
+  const adapter = publicationMediaAdapter(root);
   async function mediaFor(file, images, imageLines = {}) {
     const result=Object.create(null);
     for(const src of images) {
       try {
-        const uri=await inspectImage(adapter,{uri:{scheme:'file',fsPath:file}},src);
-        const bytes=await fs.readFile(uri.fsPath), hash=recordSnapshot(uri.fsPath,bytes), name=`assets/${hash}${path.extname(uri.fsPath).toLowerCase()}`;
+        const uri=await inspectPublicationImage(adapter,file,src);
+        const bytes=await fs.readFile(uri.fsPath), hash=recordSnapshot(uri.fsPath,bytes), name=imageAssetName(uri.fsPath,hash);
         assets.set(name,bytes);result[src]={url:name};
       } catch(error) {
         // Missing/unsupported resources remain readable placeholders. Escapes are fatal.
@@ -160,6 +236,8 @@ async function exportWeb(projectRoot,destination,{beforeWrite=()=>{},analytics}=
   const parent=await fs.realpath(path.dirname(destination));destination=path.join(parent,path.basename(destination));
   if(inside(prepared.root,destination))throw Error('Choose an export destination outside the source project');
   try{await fs.lstat(destination);throw Error('Export destination already exists; choose a new folder');}catch(error){if(error.code!=='ENOENT')throw error;}
+  const expectedScenes = new Map(prepared.scenes.map(scene => [scene.file, JSON.stringify(scene.data)]));
+  const manifest = JSON.parse(await fs.readFile(path.join(prepared.root, 'story-teller.project.json'), 'utf8'));
   await beforeWrite(prepared);
   const temp=await fs.mkdtemp(path.join(parent,'.story-teller-web-'));
   let reserved=false;
@@ -187,9 +265,10 @@ async function exportWeb(projectRoot,destination,{beforeWrite=()=>{},analytics}=
       if (await fs.realpath(file) !== canonical) throw Error('Publication source changed during export; try again');
     }
     for(const [file,hash] of prepared.snapshots) {if(!inside(prepared.root,await fs.realpath(file))||digest(await fs.readFile(file))!==hash)throw Error('Publication source changed during export; try again');}
+    await verifyWebPublication(prepared.root, temp, expectedScenes, manifest);
     await fs.mkdir(destination);reserved=true;
     await fs.rename(temp,destination);reserved=false;
-    return {destination,warnings:prepared.warnings,scenes:prepared.book.scenes.length,pages:prepared.scenes.length,assets:prepared.assets.size};
+    return {destination,build:BUILD_IDENTITY,publicationSafety:{status:'passed'},warnings:prepared.warnings,scenes:prepared.book.scenes.length,pages:prepared.scenes.length,assets:prepared.assets.size};
   } catch(error) {if(reserved)await fs.rmdir(destination);throw error;}
   finally {await fs.rm(temp,{recursive:true,force:true});}
 }

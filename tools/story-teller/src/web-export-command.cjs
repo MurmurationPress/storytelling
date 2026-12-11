@@ -25,7 +25,7 @@ function registerWebExport(vscode,context) {
       guard();
       const result=await exportWeb(root,destination.fsPath,{beforeWrite:guard});
       const detail=result.warnings.length?`\nReview warnings:\n${result.warnings.join('\n')}`:'';
-      await vscode.window.showInformationMessage(`Exported ${result.scenes} scenes to ${result.destination}. Serve this folder over HTTP.${detail}`,{modal:true});
+      await vscode.window.showInformationMessage(`Exported ${result.scenes} scenes to ${result.destination}. Publication safety verification passed. Serve this folder over HTTP.${detail}`,{modal:true});
     } catch(error){vscode.window.showErrorMessage(`Story Teller web export: ${error.message}`);}
   }));
 }

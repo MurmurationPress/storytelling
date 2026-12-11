@@ -25,3 +25,11 @@ Despite its historical name, this source property is shared with Murmuration Pre
 Review note previews, bodies, images and onward links against the earliest access point. Keep separate early and late notes with explicit wikilink targets and aliases. A later version must be unreachable from earlier supporting content. Keep internal character records private and create dedicated reader-facing notes where needed. Approval is an individual editorial decision.
 
 Existing public snapshots are immutable. Review and approve individual source notes before rebuilding a publication that relies on them.
+
+## Check the installed exporter
+
+Run **Story Teller: Show Build Info** in the editor profile used for export. Compare the version and Git SHA with the intended VSIX. Follow the [installation instructions](README.md#install-and-open-an-adaptation) when replacing an older build. Use a build that includes the source permission checks introduced in 0.21.0 and export to a new folder for validation.
+
+Before exposing the output folder, the exporter rereads the current project and supporting-note files. It verifies the staged supporting graph, rendered excerpts, links and assets, and stops if a staged note differs from its authorised source. Use the exported reader for your final spoiler review. The chapter text can still contain authored names and aliases after private notes have been omitted.
+
+Source folders and reader-facing titles could also serve as the inputs to a future web reference index. The index should enumerate only the supporting notes reached and verified for the current publication.
